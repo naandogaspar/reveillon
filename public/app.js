@@ -708,8 +708,8 @@
     }
   }
 
-  // O Feed fica escondido até 24/12; antes disso só abre quem entra com ?feed na URL.
-  const FEED_LIBERA = '12-24';
+  // O Feed fica escondido até 18/12; antes disso só abre quem entra com ?feed na URL.
+  const FEED_LIBERA = '12-18';
   const feedLiberado = () => {
     if (new URLSearchParams(location.search).has('feed')) return true;
     return Boolean(data && data.viagem && data.hoje >= `${data.viagem.inicio.slice(0, 4)}-${FEED_LIBERA}`);
