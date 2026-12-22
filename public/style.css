@@ -47,7 +47,8 @@ main:focus { outline: none; }
 .wrap { max-width: 1120px; margin: 0 auto; padding-inline: 20px; }
 
 /* ------------------------------------------------------------ cabeçalho e abas */
-.top { border-bottom: 1px solid var(--line); }
+/* No app instalado no iPhone a barra de status fica por cima da página: reserva o espaço dela. */
+.top { border-bottom: 1px solid var(--line); padding-top: env(safe-area-inset-top); }
 .masthead { display: flex; align-items: center; gap: 16px; padding-block: 26px 22px; }
 .logo {
   display: grid; place-items: center; flex: none; width: 52px; height: 52px; border-radius: 16px;

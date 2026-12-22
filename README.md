@@ -52,6 +52,17 @@ Depois de mudar uma variável, faça um novo deploy.
   a cada carregamento (lista `JOKES` em `public/app.js`). Se a aba falhar, o resto do painel continua funcionando.
 - Nomes e textos aparecem exatamente como estão na planilha.
 
+## Instalar no celular
+
+O dashboard pode ser adicionado à tela inicial e abre como um app, em tela cheia:
+
+- **Android (Chrome):** menu ⋮ → **Instalar app** (ou **Adicionar à tela inicial**).
+- **iPhone (Safari):** botão Compartilhar → **Adicionar à Tela de Início**.
+
+Os dados continuam vindo da internet a cada abertura, então o app instalado não funciona sem internet.
+Os ícones ficam em `public/icons/`. Para mudar o desenho, edite `scripts/gerar-icones.js` e rode
+`node scripts/gerar-icones.js`. O nome do app instalado vem de `public/manifest.webmanifest`.
+
 ## Rodar no computador
 
 ```
