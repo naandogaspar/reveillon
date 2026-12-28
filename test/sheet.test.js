@@ -185,7 +185,12 @@ test('cerveja: QTD. vira LATAS, descarta linhas sem nome e soma todas as colunas
   assert.equal(c.linhas[1][4].numero, 18.9);
   assert.deepEqual(c.totais, { 1: 7, 2: 48, 4: 42 });
   assert.equal(c.litros, 42);
-  assert.equal(c.latas, 48);
+  assert.equal(c.latas, 120); // total da Início: ENGR. × LATAS (3×18 + 3×18 + 1×12)
+});
+
+test('cerveja: sem coluna ENGR., o total de latas é a soma de LATAS', () => {
+  const c = S.parseCerveja([['ADULTOS', 'QTD.', 'LITOS'], ['Ana', '6', '2,1'], ['Bia', '12', '4,2']]);
+  assert.equal(c.latas, 18);
 });
 
 test('cerveja: ausente vira null e aba vazia não quebra', () => {
