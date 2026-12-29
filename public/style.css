@@ -350,3 +350,12 @@ dialog.sheet[open] { grid-template-columns: minmax(0, 1fr); }
 .sheet-actions .btn { padding-left: 16px; padding-right: 16px; }
 .sheet-actions { flex-wrap: nowrap; gap: 8px; }
 .sheet-actions .btn { padding-left: 12px; padding-right: 12px; white-space: nowrap; }
+
+/* Notas fiscais nos gastos */
+.nota-acoes { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 2px; }
+.nota-btn {
+  display: inline-flex; align-items: center; gap: 7px; font: inherit; font-size: 13px; font-weight: 600; text-decoration: none; cursor: pointer;
+  color: var(--gold); background: rgba(232, 203, 138, 0.1); border: 1px solid rgba(232, 203, 138, 0.35); border-radius: 999px; padding: 8px 13px;
+}
+.nota-btn--adm { color: var(--ink-2); background: rgba(255, 255, 255, 0.05); border-color: var(--line); }
+.nota-acoes .sub { margin: 0; }

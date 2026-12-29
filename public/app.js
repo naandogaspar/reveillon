@@ -316,6 +316,7 @@
           <span class="name">${esc(i.descricao || 'Sem nome')}</span><span class="amount num">${money(i.valor)}</span>
           <div class="row-bottom"><span class="num">${esc(i.data || 'Sem data')}</span></div>
           ${i.obs ? `<p class="sub obs">${esc(i.obs)}</p>` : ''}
+          ${notaHtml(i)}
         </li>`).join('')}</ul>`
       : '<p class="empty">Nenhuma saída de comida lançada ainda. Elas aparecem aqui quando forem adicionadas na aba SAIDAS da planilha.</p>';
 
@@ -337,9 +338,135 @@
       <section class="panel" aria-labelledby="h-lancamentos">
         ${panelHead('receipt', '<span id="h-lancamentos">Saídas da comida</span>')}
         <p class="panel-sub num">${money(g.total)} em ${n} ${n === 1 ? 'saída' : 'saídas'}</p>
+        <p class="feed-status" id="nota-status" role="status" aria-live="polite"></p>
         ${lista}
       </section>
       ${footer()}`;
+  }
+
+  // -------------------------------------------------------------- notas fiscais
+  // A foto de cada nota fica no bucket como notas/<ID>.webp, ligada ao ID da linha na planilha.
+  // Todo mundo vê "Ver nota fiscal"; anexar, trocar e remover só aparecem em quem abre o site com ?adm.
+  let notas = {};
+  let notaOcupada = false;
+  let notaTimer = null;
+  const ADM = (() => {
+    try {
+      if (new URLSearchParams(location.search).has('adm')) sessionStorage.setItem('reveillon-adm', '1');
+      return sessionStorage.getItem('reveillon-adm') === '1';
+    } catch (_) { return new URLSearchParams(location.search).has('adm'); }
+  })();
+  let senhaAdm = '';
+  const lerSenhaAdm = () => { try { return sessionStorage.getItem('reveillon-adm-senha') || senhaAdm; } catch (_) { return senhaAdm; } };
+  const gravarSenhaAdm = (v) => { senhaAdm = v; try { if (v) sessionStorage.setItem('reveillon-adm-senha', v); else sessionStorage.removeItem('reveillon-adm-senha'); } catch (_) { /* ignora */ } };
+
+  function notaHtml(i) {
+    const url = i.notaId ? notas[i.notaId] : '';
+    const ver = url ? `<a class="nota-btn" href="${esc(url)}" target="_blank" rel="noopener">${ic('receipt')}<span>Ver nota fiscal</span></a>` : '';
+    if (!ADM) return ver ? `<div class="nota-acoes">${ver}</div>` : '';
+    if (!i.notaId) return '<div class="nota-acoes"><span class="sub">Sem ID na planilha: preencha a coluna ID para anexar a nota.</span></div>';
+    const id = esc(i.notaId);
+    return `<div class="nota-acoes">${ver}
+      <button type="button" class="nota-btn nota-btn--adm" data-nota="anexar" data-id="${id}">${ic('camera')}<span>${url ? 'Trocar nota' : 'Anexar nota'}</span></button>
+      ${url ? `<button type="button" class="nota-btn nota-btn--adm" data-nota="remover" data-id="${id}">${ic('xmark')}<span>Remover</span></button>` : ''}</div>`;
+  }
+
+  const avisoNota = (texto, erro) => {
+    const el = document.getElementById('nota-status');
+    if (!el) return;
+    el.textContent = texto; el.classList.toggle('err', Boolean(erro));
+    clearTimeout(notaTimer);
+    if (texto && !texto.endsWith('…')) notaTimer = setTimeout(() => { el.textContent = ''; }, 6000);
+  };
+
+  async function carregarNotas() {
+    try {
+      const r = await feedFetch('/api/notas');
+      const novas = r.notas || {};
+      if (JSON.stringify(novas) === JSON.stringify(notas)) return;
+      notas = novas;
+      if (currentRoute() === 'gastos' && !notaOcupada) render(false);
+    } catch (_) { /* sem R2 configurado ou fora do ar: os gastos continuam normais, só sem os links */ }
+  }
+
+  // Chama a API de notas com a senha de administração; se estiver errada, pergunta de novo uma vez.
+  async function notaFetch(url, opts) {
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      let senha = lerSenhaAdm();
+      if (!senha) {
+        senha = (window.prompt(tentativa ? 'Senha incorreta. Digite a senha de administração:' : 'Senha de administração:') || '').trim();
+        if (!senha) throw new Error('Operação cancelada.');
+        gravarSenhaAdm(senha);
+      }
+      try {
+        return await feedFetch(url, { ...opts, headers: { ...(opts.headers || {}), 'x-admin': senha } });
+      } catch (e) {
+        if (e.codigo !== 'senha_admin_invalida') throw e;
+        gravarSenhaAdm('');
+        if (tentativa) throw new Error('Senha de administração incorreta.');
+      }
+    }
+  }
+
+  let notaInput = null;
+  let notaAlvo = '';
+  function garantirNotaInput() {
+    if (notaInput) return notaInput;
+    notaInput = document.createElement('input');
+    notaInput.type = 'file'; notaInput.accept = 'image/*'; notaInput.hidden = true;
+    document.body.appendChild(notaInput);
+    notaInput.addEventListener('change', async () => {
+      const f = notaInput.files && notaInput.files[0];
+      const id = notaAlvo;
+      notaInput.value = '';
+      if (!f || !id || notaOcupada) return;
+      notaOcupada = true;
+      try {
+        avisoNota('Preparando a foto…');
+        const fonte = await carregarFonte(f);
+        const rect = await window.Cropper.open(fonte);
+        if (!rect) { avisoNota(''); return; }
+        avisoNota('Enviando a nota fiscal…');
+        const foto = await gerarFoto(fonte, rect, { lado: 2000, maxBytes: 1.8 * 1024 * 1024 });
+        URL.revokeObjectURL(foto.url);
+        const imagem = await blobParaBase64(foto.blob);
+        const r = await notaFetch('/api/notas', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, imagem }) });
+        notas = { ...notas, [r.id]: r.url };
+        avisoNota('Nota fiscal salva.');
+      } catch (e) {
+        if (e.message !== 'login') avisoNota(e.message, true);
+      } finally {
+        notaOcupada = false;
+        if (currentRoute() === 'gastos') { const t = document.getElementById('nota-status'); const msg = t ? [t.textContent, t.classList.contains('err')] : null; render(false); if (msg && msg[0]) avisoNota(msg[0], msg[1]); }
+      }
+    });
+    return notaInput;
+  }
+
+  function bindExpenses() {
+    const lista = main.querySelector('.ledger');
+    if (!lista || !ADM) return;
+    lista.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-nota]');
+      if (!b || notaOcupada) return;
+      const id = b.dataset.id;
+      if (b.dataset.nota === 'anexar') { notaAlvo = id; garantirNotaInput().click(); return; }
+      if (!window.confirm(`Remover a nota fiscal do gasto ${id}?`)) return;
+      notaOcupada = true;
+      try {
+        avisoNota('Removendo a nota…');
+        await notaFetch(`/api/notas?id=${encodeURIComponent(id)}`, { method: 'DELETE' });
+        const { [id]: _removida, ...resto } = notas;
+        notas = resto;
+        avisoNota('Nota fiscal removida.');
+      } catch (err) {
+        if (err.message !== 'login') avisoNota(err.message, true);
+      } finally {
+        notaOcupada = false;
+        const t = document.getElementById('nota-status'); const msg = t ? [t.textContent, t.classList.contains('err')] : null;
+        render(false); if (msg && msg[0]) avisoNota(msg[0], msg[1]);
+      }
+    });
   }
 
   // -------------------------------------------------------------------- cerveja
@@ -421,7 +548,7 @@
     const res = await fetch(url, { ...opts, headers, cache: 'no-store' });
     if (res.status === 401) { clearPass(); showLoginForm(Boolean(pass)); throw new Error('login'); }
     const body = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(body.detalhe || `Erro ${res.status}`);
+    if (!res.ok) { const e = new Error(body.detalhe || `Erro ${res.status}`); e.status = res.status; e.codigo = body.erro; throw e; }
     return body;
   }
 
@@ -502,18 +629,18 @@
     return canvas;
   }
 
-  // Recorta `rect` (px da fonte), reduz o lado maior a 1600 px e gera JPEG de até ~1,5 MB.
-  async function gerarFoto(fonte, rect) {
+  // Recorta `rect` (px da fonte), reduz o lado maior (1600 px por padrão) e gera JPEG de até ~1,5 MB.
+  async function gerarFoto(fonte, rect, { lado = 1600, maxBytes = 1.5 * 1024 * 1024 } = {}) {
     const r = rect || { x: 0, y: 0, w: fonte.width, h: fonte.height };
-    const escala = Math.min(1, 1600 / Math.max(r.w, r.h));
+    const escala = Math.min(1, lado / Math.max(r.w, r.h));
     const w = Math.max(1, Math.round(r.w * escala)), h = Math.max(1, Math.round(r.h * escala));
     const canvas = document.createElement('canvas');
     canvas.width = w; canvas.height = h;
     canvas.getContext('2d').drawImage(fonte, r.x, r.y, r.w, r.h, 0, 0, w, h);
     let blob = null;
-    for (const q of [0.85, 0.75, 0.65, 0.55]) {
+    for (const q of [0.85, 0.75, 0.65, 0.55, 0.45]) {
       blob = await new Promise((ok) => canvas.toBlob(ok, 'image/jpeg', q));
-      if (blob && blob.size <= 1.5 * 1024 * 1024) break;
+      if (blob && blob.size <= maxBytes) break;
     }
     if (!blob) throw new Error('Não foi possível preparar essa foto. Tente outra.');
     return { blob, w, h, url: URL.createObjectURL(blob) };
@@ -703,6 +830,7 @@
       if (!res.ok) throw new Error(body.detalhe || `Erro ${res.status}`);
       data = body;
       render(!silent);
+      carregarNotas();
     } catch (err) {
       if (!data) showError(err.message); // com dados na tela, mantém o que já está visível
     }
@@ -741,6 +869,7 @@
     if (route === 'casa' || route === 'comida') bindPeople(route);
     if (route === 'inicio') bindHome();
     if (route === 'cerveja') bindBeer();
+    if (route === 'gastos') bindExpenses();
     if (route === 'feed') bindFeed();
     if (resetScroll) { window.scrollTo(0, 0); main.focus({ preventScroll: true }); } else { window.scrollTo(0, y); }
   }

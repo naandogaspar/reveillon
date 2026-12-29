@@ -20,7 +20,14 @@ function repoMemoria(inicial = []) {
 
 function armazenamentoMemoria() {
   const objetos = new Map();
-  return { objetos, async enviar(chave, corpo, tipo) { objetos.set(chave, { corpo, tipo }); return chave; } };
+  return {
+    objetos,
+    async enviar(chave, corpo, tipo) { objetos.set(chave, { corpo, tipo, modificado: new Date().toISOString() }); return chave; },
+    async listar(prefixo) {
+      return [...objetos.entries()].filter(([k]) => k.startsWith(prefixo)).map(([chave, o]) => ({ chave, modificado: o.modificado || '2026-12-01T10:00:00.000Z' }));
+    },
+    async apagar(chave) { objetos.delete(chave); },
+  };
 }
 
 /** Menor JPEG válido possível com as dimensões pedidas (só cabeçalhos; basta para validação). */

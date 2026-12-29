@@ -38,6 +38,15 @@ function obterFeedMock() {
   return feedMock;
 }
 
+// Notas fiscais de demonstração: mesmo armazenamento em memória do feed (as fotos saem em /mock-img/notas/N.webp).
+let notasMock = null;
+function obterNotasMock() {
+  if (notasMock) return notasMock;
+  const { criarServicoNotas } = require('../lib/notas');
+  notasMock = criarServicoNotas({ armazenamento: obterFeedMock().armazenamento, publicUrl: `http://localhost:${PORT}/mock-img` });
+  return notasMock;
+}
+
 function wrap(res) {
   res.status = (code) => { res.statusCode = code; return res; };
   res.json = (obj) => { res.setHeader('Content-Type', 'application/json; charset=utf-8'); res.end(JSON.stringify(obj)); };
@@ -65,6 +74,9 @@ http.createServer((req, res) => {
   }
   if (url.pathname === '/api/feed') {
     return (process.env.MOCK ? require('../api/feed').criarHandler(() => obterFeedMock().servico) : require('../api/feed'))(req, res);
+  }
+  if (url.pathname === '/api/notas') {
+    return (process.env.MOCK ? require('../api/notas').criarHandler(() => obterNotasMock()) : require('../api/notas'))(req, res);
   }
   if (process.env.MOCK && url.pathname.startsWith('/mock-img/')) {
     const obj = obterFeedMock().armazenamento.objetos.get(url.pathname.replace('/mock-img/', ''));

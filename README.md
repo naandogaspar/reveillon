@@ -92,6 +92,20 @@ Pontos de atenção:
 fuso de São Paulo). Antes disso, abre quem entra com `?feed` na URL, por exemplo `https://seu-site.vercel.app/?feed`.
 Isso só esconde o menu; quem protege o conteúdo continua sendo a senha. Para mudar a data, edite `FEED_LIBERA` em `public/app.js`.
 
+## Notas fiscais (aba Gastos)
+
+Cada gasto pode ter **uma foto da nota fiscal**, guardada no mesmo bucket do Feed como `notas/<ID>.webp`. Não há banco de dados:
+a ligação com a planilha é a coluna **ID** da aba SAIDAS (número incremental: 1, 2, 3…). Quem apagar a linha deixa a foto solta no bucket (inofensivo);
+não reaproveite um ID, porque a foto antiga apareceria no gasto novo. ID repetido gera um aviso e os dois gastos mostram a mesma nota.
+
+- **Todos** veem o link **Ver nota fiscal** nos gastos que têm foto (abre a imagem em outra aba).
+- **Administração:** quem abre o site com `?adm` (por exemplo `https://seu-site.vercel.app/?adm`) vê também **Anexar nota**, **Trocar nota** e **Remover**.
+  Ao anexar, o celular oferece câmera ou galeria, abre a tela de corte e envia (WebP, lado maior de 2000 px).
+- **Senha de administração:** a constante `SENHA_ADMIN` em `lib/notas.js`, conferida no servidor em todo envio, troca e remoção (cabeçalho `x-admin`).
+  Como está no código, quem enxergar o repositório a vê: se ele for público, prefira trocar por uma variável de ambiente.
+- Usa as mesmas variáveis `R2_*` do Feed (não precisa de `DATABASE_URL`). A chave do R2 precisa poder **listar e apagar** objetos
+  (permissão "Object Read & Write"); sem isso, remover e listar falham, e os gastos continuam aparecendo normalmente, só sem os links.
+
 ## Instalar no celular
 
 O dashboard pode ser adicionado à tela inicial e abre como um app, em tela cheia:
